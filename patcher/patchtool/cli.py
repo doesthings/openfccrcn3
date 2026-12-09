@@ -25,12 +25,18 @@ def main(argv=None):
     parser.add_argument("--key-alias", default="linkctl")
     parser.add_argument("--out", help="output APK path")
     parser.add_argument("--no-sign", action="store_true", help="rewrite only, do not align/sign")
+    parser.add_argument("--local", action="store_true",
+                        help="local-only mode: the patcher makes no network calls in any mode; "
+                             "this flag asserts that contract and refuses payloads fetched from URLs")
     args = parser.parse_args(argv)
 
     here = os.path.dirname(os.path.abspath(__file__))  # patchtool/
     repo = os.path.dirname(here)  # patcher/
     root = os.path.dirname(repo)  # repo root
     payload = args.payload or os.path.join(root, "prebuilt", "payload.dex")
+    if args.local and (payload.startswith("http://") or payload.startswith("https://")):
+        print("error: --local refuses remote payload URLs", file=sys.stderr)
+        return 2
     if not os.path.isfile(payload):
         print("payload dex missing: %s\nbuild it with payload/build.sh" % payload, file=sys.stderr)
         return 2

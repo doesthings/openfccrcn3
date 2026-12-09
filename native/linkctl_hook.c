@@ -18,6 +18,7 @@
 #include <unistd.h>
 #include <jni.h>
 #include <sys/mman.h>
+#include <stdatomic.h>
 
 typedef long (*send_fn)(void *, void *, const unsigned char *, size_t);
 
@@ -64,7 +65,11 @@ static const struct record ce_records[5] = {
 static const struct record *active_table;
 static uint32_t active_rounds = 5;
 static uint8_t override_receiver;
-static uint16_t sequence_counter = 0x1001;
+static _Atomic uint16_t sequence_counter = 0x1001;
+
+static uint16_t next_seq(void) {
+    return atomic_fetch_add(&sequence_counter, 1);
+}
 
 static volatile uint32_t armed;
 static uint8_t phase;
@@ -111,7 +116,7 @@ static size_t build_frame(uint8_t *out, const struct record *rec) {
     out[3] = crc8_of(tail, 2);
     out[4] = 0x02;
     out[5] = rec->receiver;
-    uint16_t seq = sequence_counter++;
+    uint16_t seq = next_seq();
     out[6] = (uint8_t)(seq & 0xFF);
     out[7] = (uint8_t)((seq >> 8) & 0xFF);
     out[8] = 0x20;
@@ -158,7 +163,7 @@ static void send_led(void *self, void *arg1) {
     frame[3] = crc8_of(tail, 2);
     frame[4] = 0x02;
     frame[5] = 0x03;
-    uint16_t seq = sequence_counter++;
+    uint16_t seq = next_seq();
     frame[6] = (uint8_t)(seq & 0xFF);
     frame[7] = (uint8_t)((seq >> 8) & 0xFF);
     frame[8] = 0x40;
@@ -245,7 +250,7 @@ static long hooked(void *self, void *arg1, const unsigned char *buf, size_t len)
                     /* DUML receiver sits at envelope(8) + 5. */
                     copy[8 + 5] = override_receiver;
                     /* Fresh sequence at envelope(8) + 6..7. */
-                    uint16_t seq = sequence_counter++;
+                    uint16_t seq = next_seq();
                     copy[8 + 6] = (uint8_t)(seq & 0xFF);
                     copy[8 + 7] = (uint8_t)((seq >> 8) & 0xFF);
                     size_t total = n - 8;
@@ -338,6 +343,22 @@ static void *installer(void *unused) {
     if (tramp == MAP_FAILED) {
         return NULL;
     }
+#if defined(__aarch64__)
+    {
+        uint32_t insn[4];
+        memcpy(insn, fn, sizeof(insn));
+        for (int i = 0; i < 4; i++) {
+            uint32_t w = insn[i];
+            int pc_rel = ((w >> 26) == 0x05 || (w >> 26) == 0x25 ||
+                          (w & 0x9F000000u) == 0x90000000u || (w & 0x9F000000u) == 0x10000000u ||
+                          (w & 0x7E000000u) == 0x34000000u || (w & 0x7E000000u) == 0x36000000u ||
+                          (w & 0xFF000010u) == 0x54000000u);
+            if (pc_rel) {
+                return NULL; /* not safely relocatable; leave the SDK untouched */
+            }
+        }
+    }
+#endif
     memcpy(tramp, fn, 16);
     write_jump((char *)tramp + 16, (char *)fn + 16);
     __builtin___clear_cache(tramp, (char *)tramp + 64);
@@ -393,7 +414,7 @@ static int arm_region(const struct record *table) {
     active_table = table;
     active_rounds = 5;
     override_receiver = 0;
-    sequence_counter = 0x1001;
+    atomic_store(&sequence_counter, 0x1001);
     phase = 0;
     round_index = 0;
     burst_index = 0;

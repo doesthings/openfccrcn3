@@ -20,6 +20,9 @@ def find_tool(name):
         if value:
             roots.append(value)
     roots.append(os.path.expanduser("~/Android/Sdk"))
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        roots.append(os.path.join(local, "Android", "Sdk"))
     for root in roots:
         build_tools = os.path.join(root, "build-tools")
         if os.path.isdir(build_tools):

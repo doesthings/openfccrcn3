@@ -4,8 +4,7 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}
 CC=""
-for cand in "$SDK"/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang \
-            "$SDK"/ndk/*/toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android24-clang; do
+for cand in "$SDK"/ndk/*/toolchains/llvm/prebuilt/*/bin/aarch64-linux-android24-clang; do
     [ -x "$cand" ] && CC="$cand"
 done
 if [ -z "$CC" ]; then
