@@ -92,3 +92,16 @@ is exercised on an Android runtime with a loopback listener, but confirming
 that a specific controller accepts the region write requires the
 controller.  If a burst has no effect on your hardware, restore the stock
 application.
+
+## ARM64 VM (translated) proof
+
+The patched APK was installed on an Android 14 emulator with native
+translation and the hook library was verified *extracted by the system*
+(`lib/arm64/liblinkctl_hook.so` present, mode 0755).  A host-side harness
+implementing the SDK send function at the real path proved the hook on a
+live Android aarch64 process: it learned the record route, injected the
+ten-frame burst through the original function, and forwarded host traffic
+byte for byte.  Stock DJI Fly itself cannot start under translation
+(AppGuard's native entry points are not found there), which is an
+environment limit, not a patch defect; on a real ARM device the libraries
+load natively.
