@@ -6,3 +6,6 @@ payload/build/
 *.jks
 *.idsig
 *.log
+
+# Native build artifact; authoritative copies live in prebuilt/.
+native/liblinkctl_hook.so

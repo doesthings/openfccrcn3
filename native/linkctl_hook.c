@@ -20,6 +20,8 @@
 #include <sys/mman.h>
 #include <stdatomic.h>
 
+static pthread_mutex_t hook_mutex = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
+
 typedef long (*send_fn)(void *, void *, const unsigned char *, size_t);
 
 static uint8_t crc8_table[256];
@@ -192,8 +194,8 @@ static int sn_charset_ok(const uint8_t *p, size_t n) {
     }
     return 1;
 }
-
 static long hooked(void *self, void *arg1, const unsigned char *buf, size_t len) {
+    pthread_mutex_lock(&hook_mutex);
     cached_self = self;
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
@@ -287,6 +289,7 @@ static long hooked(void *self, void *arg1, const unsigned char *buf, size_t len)
         }
     }
 
+    pthread_mutex_unlock(&hook_mutex);
     if (trampoline_fn) {
         return trampoline_fn(self, arg1, buf, len);
     }
@@ -403,6 +406,7 @@ __attribute__((constructor)) static void init_hook(void) {
 /* JNI surface used by the Java module. */
 
 static int arm_region(const struct record *table) {
+    pthread_mutex_lock(&hook_mutex);
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
     if (!installed || !cached_self) {
@@ -422,6 +426,7 @@ static int arm_region(const struct record *table) {
     clock_gettime(CLOCK_MONOTONIC, &last_inject_ts);
     last_inject_ts.tv_sec -= 3;
     armed = 1;
+    pthread_mutex_unlock(&hook_mutex);
     return 0;
 }
 
@@ -440,12 +445,15 @@ Java_dev_rcn3_linkctl_HookGlue_nativeApplyRegion(JNIEnv *env, jobject thiz, jboo
 JNIEXPORT jint JNICALL
 Java_dev_rcn3_linkctl_HookGlue_nativeLed(JNIEnv *env, jobject thiz, jboolean on) {
     (void)env; (void)thiz;
+    pthread_mutex_lock(&hook_mutex);
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
     if (!installed || !cached_self) {
+        pthread_mutex_unlock(&hook_mutex);
         return -1;
     }
     if (ms_since(&last_intercept_ts, &now) > 2999) {
+        pthread_mutex_unlock(&hook_mutex);
         return -10;
     }
     led_value = on ? 0xEF : 0x00;
@@ -453,6 +461,7 @@ Java_dev_rcn3_linkctl_HookGlue_nativeLed(JNIEnv *env, jobject thiz, jboolean on)
     clock_gettime(CLOCK_MONOTONIC, &last_led_ts);
     last_led_ts.tv_sec -= 3;
     led_armed = 1;
+    pthread_mutex_unlock(&hook_mutex);
     return 0;
 }
 

@@ -394,6 +394,50 @@ def _simple_element(doc, name, attrs, children):
     chunks.append(doc.build_end_element(element, NO_ENTRY))
     return chunks
 
+def has_components(data, provider_class=None, authority=None, activity_class=None, service_class=None):
+    """Return True when any requested injected component is already present.
+
+    Detection is deliberately conservative: it looks at element names and
+    the string content of their ``name``/``authorities`` attributes.  This
+    lets the patcher refuse a second pass instead of duplicating a
+    provider, activity, or service in the final manifest.
+    """
+    wanted = {
+        value for value in (provider_class, authority, activity_class, service_class)
+        if value
+    }
+    if not wanted:
+        return False
+    doc = Document(data)
+    app_start, app_end = doc.find_application()
+    for chunk in doc.chunks[app_start + 1:app_end]:
+        if chunk.type != RES_XML_START_ELEMENT_TYPE:
+            continue
+        values = _element_string_values(doc, chunk)
+        if wanted.intersection(values):
+            return True
+    return False
+
+
+def _element_string_values(doc, chunk):
+    """Collect string values from an AXML start-element chunk."""
+    if len(chunk.raw) < 36:
+        return set()
+    # ResXMLTree_attrExt begins at offset 16; attribute records follow its
+    # 20-byte header.  Each record is ns/name/rawValue/typedValue (20 bytes).
+    name_idx, attr_start, attr_size, attr_count = struct.unpack_from("<IHHH", chunk.raw, 20)
+    values = set()
+    base = 16 + attr_start
+    for i in range(attr_count):
+        off = base + i * attr_size
+        if off + 20 > len(chunk.raw):
+            break
+        _ns, _name, raw_value, _vp_size, _res0, data_type, data = struct.unpack_from(
+            "<IIIHBBI", chunk.raw, off)
+        idx = data if data_type == TYPE_STRING else raw_value
+        if idx != NO_ENTRY and idx < len(doc.pool.strings):
+            values.add(doc.pool.strings[idx])
+    return values
 
 def inject_components(data, provider_class, authority, activity_class, label, service_class=None):
     """Append the bootstrap provider, the control activity and (optionally)

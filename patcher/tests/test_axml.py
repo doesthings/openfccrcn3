@@ -105,6 +105,30 @@ class AxmlTest(unittest.TestCase):
         block = tree[tree.index("E: provider"):]
         self.assertIn('android:exported(0x01010010)=false', block)
 
+    def test_components_are_detected_after_injection(self):
+        patched = axml.inject_components(
+            self.manifest,
+            "dev.rcn3.linkctl.BootProvider",
+            "dev.rcn3.linkctl.bootstrap",
+            "dev.rcn3.linkctl.ControlActivity",
+            "Link Control",
+            "dev.rcn3.linkctl.OverlayService",
+        )
+        self.assertFalse(axml.has_components(self.manifest, "dev.rcn3.linkctl.BootProvider"))
+        self.assertTrue(axml.has_components(
+            patched,
+            "dev.rcn3.linkctl.BootProvider",
+            "dev.rcn3.linkctl.bootstrap",
+            "dev.rcn3.linkctl.ControlActivity",
+            "dev.rcn3.linkctl.OverlayService",
+        ))
+        self.assertFalse(axml.has_components(
+            self.manifest,
+            "dev.rcn3.linkctl.BootProvider",
+            "dev.rcn3.linkctl.bootstrap",
+            "dev.rcn3.linkctl.ControlActivity",
+            "dev.rcn3.linkctl.OverlayService",
+        ))
 
 if __name__ == "__main__":
     unittest.main()

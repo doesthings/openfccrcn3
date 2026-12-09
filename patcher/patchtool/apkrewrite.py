@@ -55,6 +55,8 @@ def patch_apk(source_path, payload_dex_path, output_path=None, verbose=True, nat
         if "AndroidManifest.xml" not in names:
             raise ApkError("no AndroidManifest.xml in %s" % source_path)
         manifest = zin.read("AndroidManifest.xml")
+        if axml.has_components(manifest, PROVIDER_CLASS, AUTHORITY, ACTIVITY_CLASS, SERVICE_CLASS):
+            raise ApkError("input APK already contains the link-control module")
 
     patched_manifest = axml.inject_components(
         manifest, PROVIDER_CLASS, AUTHORITY, ACTIVITY_CLASS, LABEL, SERVICE_CLASS)

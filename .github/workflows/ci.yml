@@ -1,5 +1,8 @@
 name: ci
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -13,6 +16,10 @@ jobs:
         with:
           packages: platform-tools
       - run: sdkmanager "build-tools;36.0.0" "platforms;android-34" "ndk;28.2.13676358"
+      - name: Build payload and native hook
+        run: |
+          ./payload/build.sh
+          ./native/build.sh
       - run: ./scripts/verify.sh
   windows:
     runs-on: windows-latest
