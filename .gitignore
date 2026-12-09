@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+payload/build/
+*.apk
+*.keystore
+*.jks
+*.idsig
+*.log
