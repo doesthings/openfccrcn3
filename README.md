@@ -1,145 +1,135 @@
-# rc-n3 link control patcher
+# RC-N3 Link Control Patcher
 
-A small, self-contained patcher that adds a link-region control module to a
-copy of the DJI Fly application you already own.  The patcher ships no
-vendor code: it edits your APK, injects a module built from the sources in
-this repository, and re-signs the result with a key you control.
+[![CI](https://github.com/doesthings/openfccrcn3/actions/workflows/ci.yml/badge.svg)](https://github.com/doesthings/openfccrcn3/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/doesthings/openfccrcn3)](https://github.com/doesthings/openfccrcn3/releases/latest)
 
-The injected module can switch the radio link region of an RC-N3 controller
-between the worldwide (FCC) and European (CE) profiles, and keeps the
-worldwide profile applied while the flight application runs.
+Adds a link-region control module to a copy of the DJI Fly app **you already
+own**. This repository ships no vendor code — only the patcher, the injected
+module built from the sources here, and complete offline verification. The
+patched app can switch an RC-N3 controller link between the worldwide
+(FCC) and European (CE) profiles, applies worldwide at startup, keeps it
+applied while flying, and exposes a floating FCC/CE toggle plus a control
+screen. No servers, no accounts, no licence checks, no serial numbers.
 
-## What the module does
+> Companion app: [doesthings/rcn3-linkctl](https://github.com/doesthings/rcn3-linkctl)
+> — the same region control as a standalone front-end when you don't want to
+> patch the flight app.
 
-* At application start it writes a short burst of region frames.  First
-  choice is the injected link hook, which writes through the flight
-  application's own SDK send function; failing that, the module falls back
-  to the flight application's **local** link endpoints:
-  * loopback TCP `127.0.0.1:40009`,
-  * abstract unix socket `/duss/mb/0x205` (Android 10+),
-  * a write-only handle on the USB accessory the flight application already
-    owns (512-byte `0x55 0xCC` records, route `0x49 0x57`).
-* It never reads link traffic, never opens a second USB reader, and never
-  touches the network.
-* The burst is `arm, guard, region, region, arm`, repeated twice, 30 ms
-  between frames and 200 ms between rounds.
-* Worldwide (FCC) is applied on start and re-applied once a minute; Europe
-  (CE) can be selected and stops the automatic re-apply cycle until changed.
+## Quick start
 
-## Requirements
+**Requirements:** Python 3.9+, a JDK (`keytool`, `apksigner`), Android SDK
+build-tools (`zipalign`, `apksigner`, `d8`) via `ANDROID_HOME` (or
+`%LOCALAPPDATA%\Android\Sdk` on Windows), and the official DJI Fly APK
+obtained by you.
 
-* Linux/macOS with Python 3.9+.
-* A JDK (for `keytool`; `apksigner` needs Java too).
-* Android SDK build-tools (`zipalign`, `apksigner`, `d8`) — set
-  `ANDROID_HOME` or have `~/Android/Sdk` populated.
-* The official DJI Fly APK, obtained by you (for example from the vendor's
-  own download page).  Nothing vendor-authored is distributed here.
-
-## Build the payload
+Linux / macOS:
 
 ```sh
-./payload/build.sh          # writes prebuilt/payload.dex
-```
-
-The dex is built from `payload/src` with `javac --release 8` and `d8
---min-api 24`.  It contains only `dev.rcn3.linkctl.*` classes; see
-`docs/VERIFY.md` for the checks that enforce this.
-
-## Patch an APK
-
-```sh
+./payload/build.sh
+./native/build.sh
 cd patcher
-python3 -m patchtool.cli /path/to/DJIFly.apk --out DJIFly-linkctl.apk
+python3 -m patchtool.cli /path/to/DJIFly.apk --out DJIFly-linkctl.apk --local
 ```
 
-The patcher:
+Windows (PowerShell or cmd):
 
-1. parses the binary manifest and appends exactly two components:
-   * `dev.rcn3.linkctl.BootProvider` (`authorities=dev.rcn3.linkctl.bootstrap`,
-     not exported) — starts the module with the host process;
-   * `dev.rcn3.linkctl.ControlActivity` (label **Link Control**, launcher) —
-     the control screen;
-2. adds the payload as the next free `classesN.dex`;
-3. removes the vendor signature files, aligns the archive and signs it with
-   `linkctl.keystore` (created next to the output on first use).
-
-Unchanged zip members are copied as raw compressed streams, so patching a
-700 MB APK takes a few seconds and every untouched member stays
-byte-identical.  Check that with:
-
-```sh
-python3 scripts/compare-apks.py stock.apk DJIFly-linkctl.apk
+```powershell
+.\patch.ps1 -Apk C:\path\to\DJIFly.apk -Out DJIFly-linkctl.apk -Local
 ```
 
-The command fails if anything other than the manifest, the payload dex and
-the signature files differs.
+```bat
+patch.bat C:\path\to\DJIFly.apk DJIFly-linkctl.apk
+```
 
-### Install
-
-A re-signed package cannot be installed over the vendor signature, so
-uninstall the stock app first:
+Install (a re-signed package cannot update over the vendor signature, so
+remove the stock app first):
 
 ```sh
 adb uninstall dji.go.v5
 adb install DJIFly-linkctl.apk
 ```
 
-Keep `linkctl.keystore`: later builds must be signed with the same key to
-install as an update.
+Keep `linkctl.keystore` next to the output — all future builds must use the
+same key to install as updates.
+
+## What the patcher changes
+
+- Appends exactly three components to your binary manifest:
+  `dev.rcn3.linkctl.BootProvider` (not exported, starts the module),
+  `dev.rcn3.linkctl.ControlActivity` (launcher screen), and
+  `dev.rcn3.linkctl.OverlayService` (floating toggle).
+- Adds the payload as the next free `classesN.dex` and the native hook as
+  `lib/arm64-v8a/liblinkctl_hook.so`.
+- Drops the old signature files, zipaligns, and signs with your key.
+- **Refuses already-patched APKs** instead of duplicating components.
+- Copies every other zip member as a raw compressed stream — a 700 MB APK
+  patches in seconds and untouched members stay byte-identical:
+
+```sh
+python3 scripts/compare-apks.py stock.apk DJIFly-linkctl.apk
+# OK: only the manifest, payload dex and signatures differ
+```
+
+## How the module works
+
+At flight-app start it writes a short region burst. First choice is an
+injected native hook that emits through the flight app's own SDK send
+function (learning the record route from live traffic, then forwarding
+every host packet unchanged). If the hook can't install, it falls back in
+order to: a write-only USB-accessory handle, a duplicated descriptor of the
+accessory the host already opened, the loopback link port
+(`127.0.0.1:40009`), and the abstract socket (`/duss/mb/0x205`).
+
+The burst is `arm, guard, region, region, arm`, twice, 30 ms apart (200 ms
+between rounds). Worldwide is re-applied every minute; Europe stops the
+automatic cycle. The mode persists in the app's preferences. The module
+never reads link traffic, never opens the network, and `--local` makes that
+contract explicit (remote payload URLs are refused).
 
 ## Control
 
-The **Link Control** launcher icon opens a screen with the current mode,
-the last burst result and three actions:
-
-| Action | Effect |
-| --- | --- |
-| Weekly / FCC region | apply worldwide profile now and every minute |
-| Europe / CE region | apply European profile, stop automatic re-apply |
-| Automatic off | stop automatic re-apply without changing the region |
-
-The mode survives restarts (stored in the application's preferences).
-
-The same controls are available over a local broadcast while the flight
-application is running:
+Tap the floating **FCC/CE** toggle on the flight screen, open the
+**Link Control** launcher screen, or broadcast while the app runs:
 
 ```sh
 adb shell am broadcast -a dev.rcn3.linkctl.CONTROL --es mode fcc
 adb shell am broadcast -a dev.rcn3.linkctl.CONTROL --es mode ce
 adb shell am broadcast -a dev.rcn3.linkctl.CONTROL --es mode off
-```
-
-Status is logged under the `LinkCtl` tag:
-
-```sh
 adb logcat -s LinkCtl
 ```
 
+## Verification (all offline)
+
+```sh
+./scripts/verify.sh
+```
+
+Five stages: payload build → class allowlist (only `dev.rcn3.linkctl.*`) →
+byte-exact frame vectors → AXML round-trip/injection tests → end-to-end
+fixture patch + sign + verify. The native hook was additionally exercised
+on a live Android aarch64 process against a stand-in SDK export, and the
+full burst was captured on an emulator. See [docs/VERIFY.md](docs/VERIFY.md).
+
 ## Safety and legal
 
-* Radio transmit limits are set by law in most countries.  Only select a
-  region you are legally allowed to operate in.  Selecting a region does
-  not grant you a licence; you remain responsible for compliance.
-* The patched build communicates with the vendor's servers exactly as the
-  original does, but it is re-signed, so features that depend on the
-  original signature (for example some map or payment tie-ins) may stop
-  working.
-* Firmware updates from the vendor may change the link protocol.  If a
-  burst no longer has any effect, restore the stock application.
-* This project is not affiliated with or endorsed by DJI.  DJI and DJI Fly
-  are trademarks of their respective owner.
+Radio limits are set by law — only select a region you may legally operate
+in; selecting one grants no licence. Signature-dependent features (some
+maps/payments) may stop working in the re-signed build. If a firmware
+update changes the link protocol, restore the stock app. Not affiliated
+with or endorsed by DJI; DJI and DJI Fly are their owner's trademarks.
 
 ## Layout
 
 ```
-patcher/patchtool/axml.py       binary manifest reader/writer
-patcher/patchtool/apkrewrite.py zip rewrite (manifest + payload dex)
-patcher/patchtool/signing.py    zipalign + apksigner helpers
-patcher/patchtool/cli.py        command line entry point
-payload/src/                    injected module sources
-payload/tests/                  offline frame checks
-prebuilt/payload.dex            built module (regenerate with build.sh)
-scripts/verify.sh               self-contained verification suite
-scripts/compare-apks.py         stock-vs-patched member diff
-docs/VERIFY.md                  what is verified, and how to reproduce
+patcher/patchtool/axml.py        binary manifest reader/writer
+patcher/patchtool/zipwriter.py   raw-stream zip rewriter
+patcher/patchtool/apkrewrite.py  manifest + payload + native-lib rewrite
+patcher/patchtool/signing.py     zipalign + apksigner (Linux/Windows)
+patcher/patchtool/cli.py         entry point (--local supported)
+payload/src/                     injected Java module
+native/                          link hook (C, aarch64 + host builds)
+prebuilt/                        built payload.dex + liblinkctl_hook.so
+scripts/verify.sh                self-contained verification suite
+scripts/compare-apks.py          stock-vs-patched member diff
+docs/VERIFY.md                   what is verified, and how to reproduce
 ```
