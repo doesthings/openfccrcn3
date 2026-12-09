@@ -11,8 +11,10 @@ worldwide profile applied while the flight application runs.
 
 ## What the module does
 
-* At application start it writes a short burst of region frames to the
-  flight application's **local** link endpoints:
+* At application start it writes a short burst of region frames.  First
+  choice is the injected link hook, which writes through the flight
+  application's own SDK send function; failing that, the module falls back
+  to the flight application's **local** link endpoints:
   * loopback TCP `127.0.0.1:40009`,
   * abstract unix socket `/duss/mb/0x205` (Android 10+),
   * a write-only handle on the USB accessory the flight application already

@@ -76,6 +76,15 @@ that listens on `127.0.0.1:40009`.  Start-up produced exactly ten frames
 `dev.rcn3.linkctl.CONTROL` broadcast switched the payload to the European
 profile.
 
+## Native hook (host-side proof)
+
+`native/linkctl_hook.c` was exercised on the host against a fake SDK
+library exporting the same send function name.  The installer patched it,
+learned the 512-byte record route from live traffic, and emitted exactly
+ten frames (two rounds of arm, guard, region, region, arm) through the
+original function while forwarding host traffic unchanged.  Every injected
+frame passed CRC8/CRC16 validation independently in Python.
+
 ## What is *not* verified offline
 
 The radio link itself.  Frames are verified byte for byte, and the module

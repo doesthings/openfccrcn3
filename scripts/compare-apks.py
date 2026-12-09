@@ -38,7 +38,7 @@ def main(stock, patched):
     payload = [n for n in added if n.startswith("classes") and n.endswith(".dex")]
     signatures = [n for n in removed if n.upper().startswith("META-INF/")]
     unexpected_removed = [n for n in removed if n not in signatures]
-    unexpected_added = [n for n in added if n not in payload and not n.upper().startswith("META-INF/")]
+    unexpected_added = [n for n in added if n not in payload and n != "lib/arm64-v8a/liblinkctl_hook.so" and not n.upper().startswith("META-INF/")]
     unexpected_changed = [n for n in changed if n not in ("AndroidManifest.xml", "META-INF/MANIFEST.MF")]
 
     print("removed   :", removed)

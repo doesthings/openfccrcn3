@@ -60,6 +60,7 @@ public final class LinkControl {
             mode = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(PREF_MODE, MODE_FCC);
             started = true;
             register(app);
+            startOverlay(app);
             Thread worker = new Thread(new Runnable() {
                 @Override
                 public void run() {
@@ -103,6 +104,15 @@ public final class LinkControl {
         }
     }
 
+    private static void startOverlay(Context context) {
+        try {
+            if (android.provider.Settings.canDrawOverlays(context)) {
+                context.startService(new Intent(context, OverlayService.class));
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static void register(final Context context) {
         try {
             IntentFilter filter = new IntentFilter(ACTION);
@@ -134,6 +144,18 @@ public final class LinkControl {
     }
 
     static void apply(boolean fcc) {
+        int hook;
+        try {
+            hook = HookGlue.INSTANCE.nativeApplyRegion(fcc);
+        } catch (Throwable t) {
+            hook = -2;
+        }
+        if (hook == 0) {
+            status = (fcc ? "fcc" : "ce") + " armed (native hook)";
+            Log.i(TAG, "burst " + status);
+            return;
+        }
+        Log.i(TAG, "native hook unavailable (" + hook + "), using channels");
         java.util.List<Channel> candidates = Channels.candidates(currentContext);
         if (candidates.isEmpty()) {
             status = "no link";

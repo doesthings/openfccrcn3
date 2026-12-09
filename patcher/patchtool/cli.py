@@ -38,7 +38,8 @@ def main(argv=None):
     out = args.out or os.path.splitext(args.apk)[0] + "-linkctl.apk"
 
     try:
-        rewritten = apkrewrite.patch_apk(args.apk, payload, out)
+        native_lib = os.path.join(root, "prebuilt", "liblinkctl_hook.so")
+        rewritten = apkrewrite.patch_apk(args.apk, payload, out, native_lib_path=native_lib)
         if not args.no_sign:
             keystore = args.keystore or os.path.join(os.path.dirname(os.path.abspath(out)), "linkctl.keystore")
             signing.ensure_keystore(keystore, args.key_password, args.key_alias)

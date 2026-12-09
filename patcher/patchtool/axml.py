@@ -395,9 +395,9 @@ def _simple_element(doc, name, attrs, children):
     return chunks
 
 
-def inject_components(data, provider_class, authority, activity_class, label):
-    """Append the bootstrap provider and the control activity to
-    <application> and return the new manifest bytes."""
+def inject_components(data, provider_class, authority, activity_class, label, service_class=None):
+    """Append the bootstrap provider, the control activity and (optionally)
+    the overlay service to <application> and return the new manifest bytes."""
     doc = Document(data)
     _app_start, app_end = doc.find_application()
     ns = doc.ns_index(ANDROID_NS_URI)
@@ -426,6 +426,12 @@ def inject_components(data, provider_class, authority, activity_class, label):
     chunks += _simple_element(doc, "activity", activity_attrs, [
         ("intent-filter", [], filter_children),
     ])
+    if service_class:
+        service_attrs = [
+            _string_attr(doc, ns, ATTR_IDS["name"], "name", service_class),
+            _bool_attr(doc, ns, ATTR_IDS["exported"], "exported", False),
+        ]
+        chunks += _simple_element(doc, "service", service_attrs, None)
     return doc.build_with_injection(chunks, app_end)
 
 

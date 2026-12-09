@@ -15,6 +15,9 @@ PROVIDER_CLASS = "dev.rcn3.linkctl.BootProvider"
 ACTIVITY_CLASS = "dev.rcn3.linkctl.ControlActivity"
 AUTHORITY = "dev.rcn3.linkctl.bootstrap"
 LABEL = "Link Control"
+SERVICE_CLASS = "dev.rcn3.linkctl.OverlayService"
+NATIVE_LIBRARY = "liblinkctl_hook.so"
+NATIVE_ENTRY = "lib/arm64-v8a/liblinkctl_hook.so"
 
 SIGNATURE_SUFFIXES = (".SF", ".RSA", ".DSA", ".EC")
 
@@ -41,7 +44,7 @@ def is_signature_file(name):
     return upper == "META-INF/MANIFEST.MF"
 
 
-def patch_apk(source_path, payload_dex_path, output_path=None, verbose=True):
+def patch_apk(source_path, payload_dex_path, output_path=None, verbose=True, native_lib_path=None):
     if not os.path.isfile(source_path):
         raise ApkError("source APK not found: %s" % source_path)
     if not os.path.isfile(payload_dex_path):
@@ -54,7 +57,7 @@ def patch_apk(source_path, payload_dex_path, output_path=None, verbose=True):
         manifest = zin.read("AndroidManifest.xml")
 
     patched_manifest = axml.inject_components(
-        manifest, PROVIDER_CLASS, AUTHORITY, ACTIVITY_CLASS, LABEL)
+        manifest, PROVIDER_CLASS, AUTHORITY, ACTIVITY_CLASS, LABEL, SERVICE_CLASS)
     dex_name = next_dex_name(set(names))
     with open(payload_dex_path, "rb") as handle:
         dex_bytes = handle.read()
@@ -66,6 +69,9 @@ def patch_apk(source_path, payload_dex_path, output_path=None, verbose=True):
     drop = {name for name in names if is_signature_file(name)}
     replace = {"AndroidManifest.xml": (patched_manifest, zipfile.ZIP_DEFLATED)}
     add = [(dex_name, dex_bytes, zipfile.ZIP_DEFLATED)]
+    if native_lib_path and os.path.isfile(native_lib_path):
+        with open(native_lib_path, "rb") as handle:
+            add.append((NATIVE_ENTRY, handle.read(), zipfile.ZIP_DEFLATED))
 
     zipwriter.rewrite(source_path, output_path, replace=replace, drop=drop, add=add)
 
