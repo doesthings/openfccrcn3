@@ -34,6 +34,14 @@ jobs:
           packages: platform-tools
       - run: sdkmanager "build-tools;36.0.0" "platforms;android-34"
         shell: pwsh
-      - run: .\patch.ps1 -Apk .\tests\fixtures\fixture.apk -Local
+      - name: Build fixture APK
         shell: pwsh
+        run: |
+          $Aapt2 = (Get-ChildItem "$env:ANDROID_HOME\build-tools\36.0.0\aapt2.exe").FullName
+          $Jar = (Get-ChildItem "$env:ANDROID_HOME\platforms\android-34\android.jar").FullName
+          & $Aapt2 link -o "$env:RUNNER_TEMP\fixture.apk" --manifest tests\fixtures\AndroidManifest.xml -I $Jar
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Patch fixture APK (Windows)
+        shell: pwsh
+        run: .\patch.ps1 -Apk "$env:RUNNER_TEMP\fixture.apk" -Local
         continue-on-error: true
