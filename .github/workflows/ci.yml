@@ -10,6 +10,8 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - run: sdkmanager "build-tools;36.0.0" "platforms;android-34" "ndk;28.2.13676358"
       - run: ./scripts/verify.sh
   windows:
@@ -21,6 +23,8 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - run: sdkmanager "build-tools;36.0.0" "platforms;android-34"
         shell: pwsh
       - run: .\patch.ps1 -Apk .\tests\fixtures\fixture.apk -Local
