@@ -28,9 +28,10 @@ def find_tool(name):
         if os.path.isdir(build_tools):
             for version in sorted(os.listdir(build_tools), reverse=True):
                 candidate = os.path.join(build_tools, version, name)
-                candidate_exe = candidate + ".exe"
-                if os.path.isfile(candidate_exe):
-                    return candidate_exe
+                if os.path.isfile(candidate + ".exe"):
+                    return candidate + ".exe"
+                if os.path.isfile(candidate + ".bat"):
+                    return candidate + ".bat"
                 if os.path.isfile(candidate):
                     if os.name == "nt" or os.access(candidate, os.X_OK):
                         return candidate
